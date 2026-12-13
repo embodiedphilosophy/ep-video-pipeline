@@ -13,7 +13,7 @@ QUEUE_FOLDER_ID = os.environ.get("VIMEO_QUEUE_FOLDER_ID", "")    # Vimeo folder 
 OPS_URL = os.environ.get("OPS_URL", "https://ops.embodiedphilosophy.com").rstrip("/")
 OPS_SECRET = os.environ.get("OPS_PIPELINE_SECRET", "")
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-4-5")
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5")
 
 WORK = Path(os.environ.get("WORK_DIR", "work"))
 WORK.mkdir(parents=True, exist_ok=True)
@@ -114,19 +114,31 @@ def vimeo_set_picture(vid, image_path):
 
 # ---------------------------------------------------------------- Claude
 def claude_json(system, user, max_tokens=4000):
-    r = requests.post("https://api.anthropic.com/v1/messages", timeout=600, headers={
-        "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-        json={"model": CLAUDE_MODEL, "max_tokens": max_tokens, "system": system,
-              "messages": [{"role": "user", "content": user}]})
-    r.raise_for_status()
-    text = "".join(b.get("text", "") for b in r.json()["content"])
+    """Claude's reply as JSON. Goes through the Ops dashboard (POST /api/youtube/claude), which holds EP's one Anthropic key, so
+    this repo needs no key of its own (Dec 2026: the GitHub copy of the key had stopped working and the Monday proposals failed).
+    A key set here (ANTHROPIC_API_KEY) is only a fallback if Ops can't be reached."""
+    body = None
+    try:
+        body = ops("POST", "/claude", json={"system": system, "user": user, "max_tokens": max_tokens}, timeout=600)
+    except requests.RequestException as e:
+        if not ANTHROPIC_KEY:
+            raise
+        print(f"Ops Claude relay failed ({e}); trying the key set here")
+    if body is None:
+        r = requests.post("https://api.anthropic.com/v1/messages", timeout=600, headers={
+            "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+            json={"model": CLAUDE_MODEL, "max_tokens": max_tokens, "system": system,
+                  "messages": [{"role": "user", "content": user}]})
+        r.raise_for_status()
+        body = r.json()
+    text = "".join(b.get("text", "") for b in body["content"])
     m = re.search(r"\{.*\}", text, re.S)
     return json.loads(m.group(0))
 
 
 # ---------------------------------------------------------------- Ops dashboard
-def ops(method, path, **kw):
-    r = requests.request(method, f"{OPS_URL}/api/youtube{path}", timeout=120,
+def ops(method, path, timeout=120, **kw):
+    r = requests.request(method, f"{OPS_URL}/api/youtube{path}", timeout=timeout,
                          headers={"Authorization": f"Bearer {OPS_SECRET}"}, **kw)
     r.raise_for_status()
     return r.json() if r.content else {}
