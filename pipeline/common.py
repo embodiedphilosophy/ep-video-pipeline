@@ -30,6 +30,8 @@ def vimeo(method, path, **kw):
         if r.status_code == 429:
             time.sleep(int(r.headers.get("Retry-After", 30)))
             continue
+        if r.status_code >= 400:
+            print(f"Vimeo {method} {path} answered {r.status_code}: {r.text[:500]}")   # Vimeo says what it refused
         r.raise_for_status()
         return r.json() if r.content else {}
     r.raise_for_status()
@@ -84,7 +86,8 @@ def vimeo_upload(path, name, description="", private=True):
     """Upload via tus; returns new video id. Puts it in the queue folder if configured."""
     size = os.path.getsize(path)
     owner = os.environ.get("VIMEO_FOLDER_OWNER", "47986380")
-    body = {"upload": {"approach": "tus", "size": str(size)}, "name": name, "description": description,
+    name = name if len(name) <= 128 else name[:127].rstrip() + "…"   # Vimeo refuses titles over 128 characters (400)
+    body = {"upload": {"approach": "tus", "size": str(size)}, "name": name, "description": description[:5000],
             "privacy": {"view": "unlisted" if private else "anybody", "embed": "public", "download": True}}
     if QUEUE_FOLDER_ID:  # file straight into the team-library folder at upload time
         body["folder_uri"] = f"/users/{owner}/projects/{QUEUE_FOLDER_ID}"
