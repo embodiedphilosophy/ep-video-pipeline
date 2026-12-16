@@ -12,6 +12,7 @@ import json
 import os
 import statistics
 import subprocess
+import time
 
 import cv2
 
@@ -93,6 +94,19 @@ def speaker_x(src, start, end, n=9):
     return statistics.median(xs) if xs else 0.5
 
 
+def wait_ready(cid, minutes=12):
+    """Wait until Vimeo has finished processing a clip, so Ops can copy it to Drive for the Social library straight away."""
+    for _ in range(minutes * 4):
+        st = (vimeo("GET", f"/videos/{cid}?fields=transcode.status").get("transcode") or {}).get("status")
+        if st in ("complete", "error"):
+            if st == "error":
+                print(f"Vimeo couldn't process clip {cid}")
+            return st
+        time.sleep(15)
+    print(f"Clip {cid} still processing on Vimeo after {minutes} minutes; Ops will retry the copy")
+    return "in_progress"
+
+
 def render(src, lines, start, end, out, cx=None):
     """Cut start–end to 9:16 around the speaker (or at cx, 0–1 across the frame) with EP captions. Returns the crop used."""
     dur = end - start
@@ -128,6 +142,7 @@ def recaption(a):
         cid = vimeo_upload(path, f"[Clip] {meta.get('name', vid)} {hms(start)} (captions edited)",
                            f"Reel clip of {meta.get('link')} ({hms(start)}–{hms(end)}), captions corrected in Ops")
         link = vimeo("GET", f"/videos/{cid}?fields=link").get("link", f"https://vimeo.com/{cid}")
+        wait_ready(cid)
         print("New clip:", link)
         if not a.dry_run:
             ops("POST", f"/clips/{a.set_id}/recaption", json={"index": idx, "vimeo_id": cid, "link": link, "captions": lines, "crop_x": round(cx, 3)})
@@ -176,6 +191,8 @@ def main():
                         "opening_words": words[:240], "vimeo_id": cid, "link": link,
                         "captions": lines, "crop_x": round(cx, 3)})
             print(json.dumps({k: v for k, v in out[-1].items() if k != "captions"}, ensure_ascii=False))
+        for c in out:  # Vimeo processes the early clips while the later ones render, so this is mostly done already
+            wait_ready(c["vimeo_id"])
         if a.dry_run:
             if os.environ.get("GITHUB_STEP_SUMMARY"):
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
