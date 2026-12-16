@@ -1,6 +1,6 @@
 requests>=2.31
 pillow>=10
-opencv-python-headless>=4.9
+opencv-python-headless>=4.9,<5
 numpy
 fonttools
 rembg[cpu]>=2.0.50

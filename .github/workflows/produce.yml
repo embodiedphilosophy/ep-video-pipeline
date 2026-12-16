@@ -31,8 +31,7 @@ jobs:
           key: u2net-v1
       - run: |
           pip install -r requirements.txt
-          pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless
-          pip install opencv-python-headless
+          bash ci/opencv.sh
       - name: Run
         env:
           VIMEO_TOKEN: ${{ secrets.VIMEO_TOKEN }}
