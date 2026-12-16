@@ -42,7 +42,7 @@ Description: {(meta.get('description') or '')[:600]}
 Transcript:
 {lines}
 
-Choose the {n} strongest moments (fewer if the talk doesn't have {n} good ones). Return:
+Choose the {n} strongest moments. Return all {n}; give fewer only if the talk truly has no more that stand alone. Return:
 {{"clips":[{{"start":"h:mm:ss","end":"h:mm:ss","why":"one plain sentence on what is said and why it works"}}]}}"""
     return claude_json(SYSTEM, ask, max_tokens=12000).get("clips", [])[:n]
 
@@ -157,11 +157,13 @@ def main():
         picks = choose(meta, segs)
         if not picks:
             raise RuntimeError("No moment in this video stands alone as a Reel")
+        print(f"Claude picked {len(picks)} moment(s)")
         src = best_source_link(vid)
         out, taken = [], []
         for i, p in enumerate(picks):
             start, end = snap(segs, to_sec(p["start"]), to_sec(p["end"]))
             if any(start < e and end > s for s, e in taken):
+                print(f"Skipped moment {i + 1}: it overlaps one already cut")
                 continue
             taken.append((start, end))
             path = render(src, segs, start, end, WORK / f"{vid}_clip{i + 1}.mp4")
