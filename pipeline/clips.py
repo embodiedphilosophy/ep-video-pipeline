@@ -1,20 +1,21 @@
 """For one Vimeo video staff picked on the Videos page: find 4–5 moments that stand alone as Instagram Reels,
-cut each to 9:16 around the speaker with captions from the transcript, park them on Vimeo (unlisted) and send
+cut each to 9:16 around the speaker with word-timed captions in EP's style (captions.py), park them on Vimeo (unlisted) and send
 them to Ops, where staff choose one for the week's Reel.
 
 Usage: python clips.py --vimeo-id 123 --set-id vc_abc [--dry-run]
+       python clips.py --vimeo-id 123 --set-id vc_abc --recaption   (corrected captions in $P, from Ops)
 
-Nothing is written by the model into the video: it only picks the moments. The captions are the transcript's own
-words, and the "opening words" Ops shows are copied from the transcript."""
+Nothing is written by the model into the video: it only picks the moments. The captions are what Whisper hears in the
+clip (prompted with the transcript's spellings), corrected by staff in Ops if needed, and the "opening words" Ops shows are copied from the transcript."""
 import argparse
 import json
 import os
-import re
 import statistics
 import subprocess
 
 import cv2
 
+import captions
 from common import WORK, best_source_link, claude_json, hms, ops, vimeo, vimeo_upload
 from produce import transcript, _sentence_starts, SENT_END
 
@@ -92,56 +93,51 @@ def speaker_x(src, start, end, n=9):
     return statistics.median(xs) if xs else 0.5
 
 
-def ass_time(t):
-    t = max(0, t)
-    return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
-
-
-def captions(segs, start, end, path):
-    """Captions from the transcript, a few words at a time, timed across each line."""
-    head = """[Script Info]
-ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
-
-[V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: Cap,Montserrat Black,64,&H00FFFFFF,&H00000000,&H64000000,0,0,1,5,0,2,90,90,420
-
-[Events]
-Format: Layer, Start, End, Style, Text
-"""
-    rows = []
-    for s, e, text in segs:
-        if e <= start or s >= end:
-            continue
-        words = re.sub(r"\s+", " ", text).strip().split(" ")
-        if not words or words == [""]:
-            continue
-        chunks = [words[i:i + 4] for i in range(0, len(words), 4)]
-        step = max(0.3, (e - s) / len(chunks))
-        for k, c in enumerate(chunks):
-            a, b = s + k * step, min(e, s + (k + 1) * step)
-            if b <= start or a >= end:
-                continue
-            line = " ".join(c).replace("{", "(").replace("}", ")")
-            rows.append(f"Dialogue: 0,{ass_time(a - start)},{ass_time(min(b, end) - start)},Cap,{line}")
-    path.write_text(head + "\n".join(rows) + "\n", encoding="utf-8")
-    return path
-
-
-def render(src, segs, start, end, out):
+def render(src, lines, start, end, out, cx=None):
+    """Cut start–end to 9:16 around the speaker (or at cx, 0–1 across the frame) with EP captions. Returns the crop used."""
     dur = end - start
-    cx = speaker_x(src, start, end)
-    ass = captions(segs, start, end, WORK / f"{out.stem}.ass")
+    if cx is None:
+        cx = speaker_x(src, start, end)
+    sub = captions.ass(lines, dur, WORK / f"{out.stem}.ass")
     crop = f"crop=ih*9/16:ih:max(0\\,min(iw-ih*9/16\\,iw*{cx:.3f}-ih*9/32)):0"
-    vf = (f"{crop},scale=1080:1920,setsar=1,subtitles={ass}:fontsdir={FONTS},"
+    vf = (f"{crop},scale=1080:1920,setsar=1,subtitles={sub}:fontsdir={FONTS},"
           f"fade=t=in:st=0:d=0.3,fade=t=out:st={dur - 0.5:.2f}:d=0.5")
     af = f"afade=t=in:st=0:d=0.2,afade=t=out:st={dur - 0.5:.2f}:d=0.5,loudnorm=I=-14:TP=-1.5:LRA=11"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.2f}", "-i", src, "-t", f"{dur:.2f}",
                     "-vf", vf, "-af", af, "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)], check=True)
-    return out
+    return cx
+
+
+def recaption(a):
+    """Ops sent corrected captions for one clip: render it again from the source and send the new clip back."""
+    p = json.loads(os.environ.get("P") or "{}")
+    vid, idx = str(p.get("vimeo_id") or a.vimeo_id), str(p.get("index", ""))
+    try:
+        try:
+            start, end = float(p["start"]), float(p["end"])
+        except (KeyError, TypeError, ValueError):
+            raise RuntimeError("Ops didn’t say where the clip starts and ends") from None
+        lines = captions.clean_lines(p.get("lines"))
+        if not lines:
+            raise RuntimeError("No captions came with the request")
+        cx = float(p["crop_x"]) if p.get("crop_x") not in (None, "") else None
+        meta = vimeo("GET", f"/videos/{vid}?fields=name,link")
+        path = WORK / f"{vid}_recap{idx}.mp4"
+        cx = render(best_source_link(vid), lines, start, end, path, cx)
+        cid = vimeo_upload(path, f"[Clip] {meta.get('name', vid)} {hms(start)} (captions edited)",
+                           f"Reel clip of {meta.get('link')} ({hms(start)}–{hms(end)}), captions corrected in Ops")
+        link = vimeo("GET", f"/videos/{cid}?fields=link").get("link", f"https://vimeo.com/{cid}")
+        print("New clip:", link)
+        if not a.dry_run:
+            ops("POST", f"/clips/{a.set_id}/recaption", json={"index": idx, "vimeo_id": cid, "link": link, "captions": lines, "crop_x": round(cx, 3)})
+    except Exception as e:
+        if not a.dry_run:
+            try:
+                ops("POST", f"/clips/{a.set_id}/recaption", json={"index": idx, "error": str(e)[:300]})
+            except Exception:  # noqa: BLE001
+                pass
+        raise
 
 
 def main():
@@ -149,7 +145,10 @@ def main():
     ap.add_argument("--vimeo-id", required=True)
     ap.add_argument("--set-id", required=True)
     ap.add_argument("--dry-run", action="store_true", help="test mode: park the clips on Vimeo, skip Ops")
+    ap.add_argument("--recaption", action="store_true", help="render one clip again with the captions in $P (from Ops)")
     a = ap.parse_args()
+    if a.recaption:
+        return recaption(a)
     vid = a.vimeo_id
     try:
         meta = vimeo("GET", f"/videos/{vid}?fields=name,description,duration,link")
@@ -167,13 +166,16 @@ def main():
                 print(f"Skipped moment {i + 1} ({p.get('start')}–{p.get('end')} → {hms(start)}–{hms(end)}): it overlaps one already cut")
                 continue
             taken.append((start, end))
-            path = render(src, segs, start, end, WORK / f"{vid}_clip{i + 1}.mp4")
+            path = WORK / f"{vid}_clip{i + 1}.mp4"
+            lines = captions.make(src, segs, start, end)
+            cx = render(src, lines, start, end, path)
             cid = vimeo_upload(path, f"[Clip] {meta.get('name', vid)} {hms(start)}", f"Reel clip of {meta.get('link')} ({hms(start)}–{hms(end)})")
             link = vimeo("GET", f"/videos/{cid}?fields=link").get("link", f"https://vimeo.com/{cid}")
             words = " ".join(t for s, _, t in segs if start - 0.5 <= s <= start + 8)
             out.append({"start_sec": round(start, 2), "end_sec": round(end, 2), "why": p.get("why", ""),
-                        "opening_words": words[:240], "vimeo_id": cid, "link": link})
-            print(json.dumps(out[-1], ensure_ascii=False))
+                        "opening_words": words[:240], "vimeo_id": cid, "link": link,
+                        "captions": lines, "crop_x": round(cx, 3)})
+            print(json.dumps({k: v for k, v in out[-1].items() if k != "captions"}, ensure_ascii=False))
         if a.dry_run:
             if os.environ.get("GITHUB_STEP_SUMMARY"):
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
