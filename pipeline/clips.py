@@ -57,8 +57,8 @@ def to_sec(t):
 
 def snap(segs, start, end):
     """Start on a sentence start near the pick; end on a sentence end, keeping 25–75 seconds."""
-    starts = _sentence_starts(segs) or list(range(len(segs)))
-    near = [i for i in starts if abs(segs[i][0] - start) <= 12] or starts
+    # A sentence start within 12 s of the pick; else the nearest line (never a sentence start elsewhere in the talk)
+    near = [i for i in _sentence_starts(segs) if abs(segs[i][0] - start) <= 12] or list(range(len(segs)))
     si = min(near, key=lambda i: abs(segs[i][0] - start))
     start = segs[si][0]
     ends = [e for _, e, t in segs[si:] if MIN_S <= e - start <= MAX_S and t.rstrip().endswith(SENT_END)]
