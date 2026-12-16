@@ -17,7 +17,8 @@ import time
 import cv2
 
 import captions
-from common import WORK, best_source_link, claude_json, hms, ops, vimeo, vimeo_upload
+import oncamera
+from common import WORK, best_source_link, claude_json, hms, ops, smallest_source_link, vimeo, vimeo_upload
 from produce import transcript, _sentence_starts, SENT_END
 
 MIN_S, MAX_S = 25, 75
@@ -26,6 +27,7 @@ FONTS = os.path.join(os.path.dirname(__file__), "..", "assets", "fonts")
 SYSTEM = """You are the short-form editor for Embodied Philosophy (EP): yoga philosophy, Tantra, Buddhism,
 Indian thought and contemplative practice. From a timestamped transcript, choose moments that work as
 Instagram Reels on their own. Rules:
+- Only the parts of the talk where the teacher is on camera are given to you; never join stretches across a gap.
 - Each moment is one continuous stretch of 30–70 seconds.
 - It must make sense to someone who has seen nothing else: one clear idea, image, story or striking claim.
 - It begins at the start of a full sentence and ends on a finished thought, never mid-argument.
@@ -37,11 +39,18 @@ Reply with JSON only."""
 
 
 def choose(meta, segs, n=5):
-    lines = "\n".join(f"[{hms(s)}] {t}" for s, _, t in segs)
+    # Only the on-camera parts of the talk are shown; a gap (slides or a shared screen) is marked so no moment spans it
+    rows, last = [], None
+    for st, en, t in segs:
+        if last is not None and st - last > 20:
+            rows.append("[… slides or shared screen, not shown …]")
+        rows.append(f"[{hms(st)}] {t}")
+        last = en
+    lines = "\n".join(rows)
     ask = f"""Video: {meta.get('name')}
 Description: {(meta.get('description') or '')[:600]}
 
-Transcript:
+Transcript (only the parts where the teacher is on camera; a moment must not cross a "not shown" gap):
 {lines}
 
 Choose the {n} strongest moments. Return all {n}; give fewer only if the talk truly has no more that stand alone. Return:
@@ -178,22 +187,37 @@ def main():
     try:
         meta = vimeo("GET", f"/videos/{vid}?fields=name,description,duration,link")
         segs = transcript(vid)
-        picks = choose(meta, segs)
+        # Clips only where the teacher is on camera: never from slides or a shared screen (oncamera.py)
+        runs = oncamera.stretches(oncamera.camera_map(smallest_source_link(vid)))
+        on = sum(b - a for a, b in runs)
+        cam_segs = oncamera.on_camera_segs(segs, runs)
+        print(f"Teacher on camera for {hms(on)} of the talk, in {len(runs)} stretch(es)")
+        if on < 90 or len(cam_segs) < 8:
+            raise RuntimeError(f"The teacher is on camera for only {int(on)} seconds of this video; the rest is slides or a shared screen. "
+                               "Choose a video where the teacher is on camera.")
+        picks = choose(meta, cam_segs, n=7)
         if not picks:
-            raise RuntimeError("No moment in this video stands alone as a Reel")
+            raise RuntimeError("No moment where the teacher is on camera stands alone as a Reel")
         print(f"Claude picked {len(picks)} moment(s)")
         src = best_source_link(vid)
-        out, taken = [], []
+        out, taken, off = [], [], 0
         for i, p in enumerate(picks):
-            start, end = snap(segs, to_sec(p["start"]), to_sec(p["end"]))
+            if len(out) >= 5:
+                break
+            start, end = snap(cam_segs, to_sec(p["start"]), to_sec(p["end"]))
             print(f"Moment {i + 1}: asked {p.get('start')}–{p.get('end')}, snapped {hms(start)}–{hms(end)}")
             if any(start < e and end > s for s, e in taken):
                 print(f"Skipped moment {i + 1} ({p.get('start')}–{p.get('end')} → {hms(start)}–{hms(end)}): it overlaps one already cut")
                 continue
+            cx, share = oncamera.check_moment(src, start, end)
+            if share < oncamera.MOMENT_SHARE:
+                print(f"Skipped moment {i + 1} ({hms(start)}–{hms(end)}): the teacher is on camera in only {share:.0%} of it")
+                off += 1
+                continue
             taken.append((start, end))
             path = WORK / f"{vid}_clip{i + 1}.mp4"
             lines = captions.make(src, segs, start, end)
-            cx = render(src, lines, start, end, path)
+            render(src, lines, start, end, path, cx)
             cid = vimeo_upload(path, clip_name(meta, vid, start), f"Reel clip of {meta.get('link')} ({hms(start)}–{hms(end)})")
             link = vimeo("GET", f"/videos/{cid}?fields=link").get("link", f"https://vimeo.com/{cid}")
             words = " ".join(t for s, _, t in segs if start - 0.5 <= s <= start + 8)
@@ -201,6 +225,8 @@ def main():
                         "opening_words": words[:240], "vimeo_id": cid, "link": link,
                         "captions": lines, "crop_x": round(cx, 3)})
             print(json.dumps({k: v for k, v in out[-1].items() if k != "captions"}, ensure_ascii=False))
+        if not out:
+            raise RuntimeError("None of the moments had the teacher on camera (it was slides or a shared screen). Choose a video where the teacher is on camera.")
         for c in out:  # Vimeo processes the early clips while the later ones render, so this is mostly done already
             wait_ready(c["vimeo_id"])
         if a.dry_run:
