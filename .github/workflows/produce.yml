@@ -18,7 +18,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      # Transcript made on Monday by the prepare job (or by an earlier run of this video)
+      - uses: actions/cache@v4
+        with:
+          path: work/tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}.json
+          key: tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}
+      # Background-removal model for the thumbnail, so it isn't re-downloaded every run
+      - uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: u2net-v1
       - run: |
           pip install -r requirements.txt
           pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless

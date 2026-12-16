@@ -70,6 +70,16 @@ def best_source_link(vid, max_height=1080):
     return max(files, key=lambda f: (f.get("height") or 0, f.get("size") or 0))["link"]
 
 
+def smallest_source_link(vid):
+    """Lowest-resolution rendition: enough for the audio track, far less to pull down."""
+    d = vimeo("GET", f"/videos/{vid}?fields=download,files")
+    files = [f for f in (d.get("download") or []) + (d.get("files") or [])
+             if f.get("link") and f.get("type") == "video/mp4" and f.get("height")]
+    if not files:
+        return best_source_link(vid)
+    return min(files, key=lambda f: f["height"])["link"]
+
+
 def vimeo_upload(path, name, description="", private=True):
     """Upload via tus; returns new video id. Puts it in the queue folder if configured."""
     size = os.path.getsize(path)
