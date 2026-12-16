@@ -94,6 +94,16 @@ def speaker_x(src, start, end, n=9):
     return statistics.median(xs) if xs else 0.5
 
 
+def clip_name(meta, vid, start, tail=""):
+    """[Clip] <talk> <time>, the talk's name shortened so the whole stays within Vimeo's 128 characters."""
+    end = f" {hms(start)}{tail}"
+    room = 128 - len("[Clip] ") - len(end)
+    name = str(meta.get("name") or vid)
+    if len(name) > room:
+        name = name[:room - 1].rstrip(" ·—-:") + "…"
+    return f"[Clip] {name}{end}"
+
+
 def wait_ready(cid, minutes=12):
     """Wait until Vimeo has finished processing a clip, so Ops can copy it to Drive for the Social library straight away."""
     for _ in range(minutes * 4):
@@ -139,7 +149,7 @@ def recaption(a):
         meta = vimeo("GET", f"/videos/{vid}?fields=name,link")
         path = WORK / f"{vid}_recap{idx}.mp4"
         cx = render(best_source_link(vid), lines, start, end, path, cx)
-        cid = vimeo_upload(path, f"[Clip] {meta.get('name', vid)} {hms(start)} (captions edited)",
+        cid = vimeo_upload(path, clip_name(meta, vid, start, " (captions edited)"),
                            f"Reel clip of {meta.get('link')} ({hms(start)}–{hms(end)}), captions corrected in Ops")
         link = vimeo("GET", f"/videos/{cid}?fields=link").get("link", f"https://vimeo.com/{cid}")
         wait_ready(cid)
@@ -184,7 +194,7 @@ def main():
             path = WORK / f"{vid}_clip{i + 1}.mp4"
             lines = captions.make(src, segs, start, end)
             cx = render(src, lines, start, end, path)
-            cid = vimeo_upload(path, f"[Clip] {meta.get('name', vid)} {hms(start)}", f"Reel clip of {meta.get('link')} ({hms(start)}–{hms(end)})")
+            cid = vimeo_upload(path, clip_name(meta, vid, start), f"Reel clip of {meta.get('link')} ({hms(start)}–{hms(end)})")
             link = vimeo("GET", f"/videos/{cid}?fields=link").get("link", f"https://vimeo.com/{cid}")
             words = " ".join(t for s, _, t in segs if start - 0.5 <= s <= start + 8)
             out.append({"start_sec": round(start, 2), "end_sec": round(end, 2), "why": p.get("why", ""),
