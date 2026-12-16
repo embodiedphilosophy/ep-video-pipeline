@@ -145,8 +145,8 @@ def _sentence_starts(segs):
 
 def snap(segs, start, end):
     """Snap start to the nearest sentence start and end to a sentence end, keeping 15–20 min."""
-    starts = _sentence_starts(segs) or list(range(len(segs)))
-    near = [i for i in starts if abs(segs[i][0] - start) <= 45] or starts
+    # A sentence start within 45 s of the pick; else the nearest line (never a sentence start elsewhere in the talk)
+    near = [i for i in _sentence_starts(segs) if abs(segs[i][0] - start) <= 45] or list(range(len(segs)))
     si = min(near, key=lambda i: abs(segs[i][0] - start))
     start = segs[si][0]
     ends = [e for _, e, t in segs[si:] if MIN_S <= e - start <= MAX_S and t.rstrip().endswith(SENT_END)]
