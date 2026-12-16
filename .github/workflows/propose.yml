@@ -43,8 +43,7 @@ jobs:
       - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - run: |
           pip install -r requirements.txt
-          pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless
-          pip install --force-reinstall --no-deps opencv-python-headless
+          bash ci/opencv.sh
       - uses: actions/cache@v4
         with:
           path: work/tx-${{ matrix.vid }}.json
