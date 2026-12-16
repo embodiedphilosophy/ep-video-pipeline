@@ -103,7 +103,7 @@ Return:
 "tags":["…"],"hashtags":["#…"],
 "thumb_headline":"2–5 punchy words for the thumbnail (no teacher name)",
 "thumb_accent":"optional 1–3 word phrase (max 20 characters) for the orange italic line, or null"}}"""
-    return claude_json(SYSTEM, ask, max_tokens=3000)
+    return claude_json(SYSTEM, ask, max_tokens=12000)
 
 
 def fact_check(plan, segs, start, end, meta):
@@ -122,7 +122,7 @@ Check every claim, name and tag against the excerpt and source title/description
 anything unsupported (inferred traditions, institutions, credentials, garbled details). Keep the style.
 "why" must describe what the excerpt's first lines actually say. thumb_accent max 20 characters or null.
 Return the corrected object with the same keys plus "removed": ["what you cut and why"]."""
-    fixed = claude_json(SYSTEM, ask, max_tokens=3000)
+    fixed = claude_json(SYSTEM, ask, max_tokens=12000)
     if fixed.get("removed"):
         print("Fact-check removed:", json.dumps(fixed["removed"], ensure_ascii=False))
     return {**plan, **{k: v for k, v in fixed.items() if k != "removed"}}
