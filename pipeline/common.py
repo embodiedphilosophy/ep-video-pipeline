@@ -70,6 +70,16 @@ def best_source_link(vid, max_height=1080):
     return max(files, key=lambda f: (f.get("height") or 0, f.get("size") or 0))["link"]
 
 
+def smallest_source_link(vid):
+    """Lowest-resolution rendition: enough for the audio track, far less to pull down."""
+    d = vimeo("GET", f"/videos/{vid}?fields=download,files")
+    files = [f for f in (d.get("download") or []) + (d.get("files") or [])
+             if f.get("link") and f.get("type") == "video/mp4" and f.get("height")]
+    if not files:
+        return best_source_link(vid)
+    return min(files, key=lambda f: f["height"])["link"]
+
+
 def vimeo_upload(path, name, description="", private=True):
     """Upload via tus; returns new video id. Puts it in the queue folder if configured."""
     size = os.path.getsize(path)
@@ -113,7 +123,7 @@ def vimeo_set_picture(vid, image_path):
 
 
 # ---------------------------------------------------------------- Claude
-def claude_json(system, user, max_tokens=4000):
+def claude_json(system, user, max_tokens=4000, _retry=True):
     """Claude's reply as JSON. Goes through the Ops dashboard (POST /api/youtube/claude), which holds EP's one Anthropic key, so
     this repo needs no key of its own (Dec 2026: the GitHub copy of the key had stopped working and the Monday proposals failed).
     A key set here (ANTHROPIC_API_KEY) is only a fallback if Ops can't be reached."""
@@ -131,8 +141,13 @@ def claude_json(system, user, max_tokens=4000):
                   "messages": [{"role": "user", "content": user}]})
         r.raise_for_status()
         body = r.json()
-    text = "".join(b.get("text", "") for b in body["content"])
+    text = "".join(b.get("text", "") for b in body.get("content") or [] if isinstance(b, dict))
     m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        print("Claude gave no JSON. stop_reason:", body.get("stop_reason"), "| reply starts:", text[:1500] or repr(body)[:1500])
+        if _retry:
+            return claude_json(system, user + "\n\nReply with the JSON object only.", max(max_tokens, 8000), _retry=False)
+        raise RuntimeError("Claude returned no JSON")
     return json.loads(m.group(0))
 
 

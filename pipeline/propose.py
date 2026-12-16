@@ -55,6 +55,10 @@ Choose exactly 5, varied in teacher and topic. Return:
             "teacher": p.get("teacher"), "angle": p.get("angle"), "reason": p.get("reason")})
     ops("POST", "/proposals", json=payload)
     print(json.dumps(payload, indent=1, ensure_ascii=False))
+    import os
+    if os.environ.get("GITHUB_OUTPUT"):  # hand the ids to the prepare job
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write(f"ids={json.dumps([p['vimeo_id'] for p in payload['proposals']])}\n")
 
 
 if __name__ == "__main__":

@@ -6,10 +6,11 @@ Usage: python produce.py --vimeo-id 123 [--proposal-id X] [--teacher "Name"] [--
 (start/end/headline/accent are overrides staff can set from Ops when re-running.)"""
 import argparse
 import json
+import os
 import re
 import subprocess
 
-from common import (WORK, best_source_link, claude_json, download, hms, ops, showcase_videos,
+from common import (WORK, best_source_link, smallest_source_link, claude_json, download, hms, ops, showcase_videos,
                     vimeo, vimeo_id, vimeo_set_picture, vimeo_upload)
 from thumbnail import pick_frame, render
 
@@ -58,7 +59,13 @@ def parse_vtt(text):
     return out
 
 
-def transcript(vid, src_path=None):
+def transcript(vid):
+    """Captions from Vimeo if it has them; else a cached transcript (made on Monday by the
+    prepare job); else Whisper on the audio of the smallest rendition, streamed, not downloaded."""
+    cache = WORK / f"tx-{vid}.json"
+    if cache.exists():
+        print("Using prepared transcript")
+        return json.loads(cache.read_text())
     tracks = vimeo("GET", f"/videos/{vid}/texttracks").get("data", [])
     tracks.sort(key=lambda t: (not t.get("active"), not str(t.get("language", "")).startswith("en")))
     for t in tracks:
@@ -66,17 +73,18 @@ def transcript(vid, src_path=None):
             import requests
             segs = parse_vtt(requests.get(t["link"], timeout=120).text)
             if len(segs) > 50:
-                return segs, None
-    # fallback: local Whisper on the audio
-    src_path = src_path or download(best_source_link(vid), WORK / f"{vid}.mp4")
+                cache.write_text(json.dumps(segs))
+                return segs
     import numpy as np
     from faster_whisper import WhisperModel
-    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(src_path), "-vn", "-ac", "1",
+    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", smallest_source_link(vid), "-vn", "-ac", "1",
                           "-ar", "16000", "-f", "s16le", "-"], check=True, capture_output=True).stdout
     audio = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768.0
-    model = WhisperModel("small.en", device="cpu", compute_type="int8", cpu_threads=4)
+    model = WhisperModel("small.en", device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4)
     segs, _ = model.transcribe(audio, vad_filter=True, beam_size=1)
-    return [[s.start, s.end, s.text.strip()] for s in segs], src_path
+    segs = [[s.start, s.end, s.text.strip()] for s in segs]
+    cache.write_text(json.dumps(segs))
+    return segs
 
 
 def choose(meta, segs, teacher):
@@ -95,7 +103,7 @@ Return:
 "tags":["…"],"hashtags":["#…"],
 "thumb_headline":"2–5 punchy words for the thumbnail (no teacher name)",
 "thumb_accent":"optional 1–3 word phrase (max 20 characters) for the orange italic line, or null"}}"""
-    return claude_json(SYSTEM, ask, max_tokens=3000)
+    return claude_json(SYSTEM, ask, max_tokens=12000)
 
 
 def fact_check(plan, segs, start, end, meta):
@@ -114,7 +122,7 @@ Check every claim, name and tag against the excerpt and source title/description
 anything unsupported (inferred traditions, institutions, credentials, garbled details). Keep the style.
 "why" must describe what the excerpt's first lines actually say. thumb_accent max 20 characters or null.
 Return the corrected object with the same keys plus "removed": ["what you cut and why"]."""
-    fixed = claude_json(SYSTEM, ask, max_tokens=3000)
+    fixed = claude_json(SYSTEM, ask, max_tokens=12000)
     if fixed.get("removed"):
         print("Fact-check removed:", json.dumps(fixed["removed"], ensure_ascii=False))
     return {**plan, **{k: v for k, v in fixed.items() if k != "removed"}}
@@ -153,7 +161,7 @@ def cut(src, start, end, out):
     vf = f"fade=t=in:st=0:d=0.5,fade=t=out:st={dur - 1.0:.2f}:d=1.0,scale=-2:'min(1080,ih)'"
     af = f"afade=t=in:st=0:d=0.4,afade=t=out:st={dur - 1.0:.2f}:d=1.0,loudnorm=I=-14:TP=-1.5:LRA=11"
     subprocess.run(["ffmpeg", "-y", "-ss", f"{start:.2f}", "-i", str(src), "-t", f"{dur:.2f}",
-                    "-vf", vf, "-af", af, "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+                    "-vf", vf, "-af", af, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
                     str(out)], check=True)
     return out
@@ -192,7 +200,7 @@ def main():
         print("Auto-picked video", vid)
     if a.thumb_only:  # fast path when staff only change the headline/accent
         c = ops("GET", f"/cuts/{a.thumb_only}")
-        src = download(best_source_link(vid), WORK / f"{vid}.mp4")
+        src = best_source_link(vid)  # frames are seeked straight from the link
         thumb = render(pick_frame(frames(src, c["start_sec"], c["end_sec"])),
                        a.headline or c["thumb_headline"], WORK / f"{vid}_thumb.jpg",
                        accent=a.accent if a.accent is not None else c.get("thumb_accent"),
@@ -202,7 +210,7 @@ def main():
                 data={"thumb_headline": a.headline or c["thumb_headline"], "thumb_accent": a.accent or ""})
         return
     meta = vimeo("GET", f"/videos/{vid}?fields=name,description,duration,link")
-    segs, src = transcript(vid)
+    segs = transcript(vid)
     plan = choose(meta, segs, a.teacher)
     start, end = snap(segs, to_sec(plan["start"]), to_sec(plan["end"]))
     if a.start is not None and a.end is not None:
@@ -211,7 +219,7 @@ def main():
     teacher = a.teacher or plan.get("teacher")
     series = a.series or plan.get("series")
 
-    src = src or download(best_source_link(vid), WORK / f"{vid}.mp4")
+    src = best_source_link(vid)  # ffmpeg seeks into the link, so only the cut's stretch is fetched
     out = cut(src, start, end, WORK / f"{vid}_yt.mp4")
     fr = frames(src, start, end)
     best = pick_frame(fr)
