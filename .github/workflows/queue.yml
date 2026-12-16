@@ -30,6 +30,6 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless
-          pip install opencv-python-headless
+          pip install --force-reinstall --no-deps opencv-python-headless
       - if: steps.peek.outputs.waiting != '0'
         run: python pipeline/queue_runner.py
