@@ -3,6 +3,7 @@ name: Find Reel clips
 on:
   repository_dispatch:
     types: [clips]
+  push: { branches: [reel-clips] }   # TEMP test trigger, removed before merge
   workflow_dispatch:
     inputs:
       vimeo_id: { required: true }
@@ -12,7 +13,7 @@ jobs:
   clips:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    concurrency: { group: "clips-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}" }
+    concurrency: { group: "clips-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id || '202686203' }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,8 +21,8 @@ jobs:
       - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - uses: actions/cache/restore@v4
         with:
-          path: work/tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}.json
-          key: tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}
+          path: work/tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id || '202686203' }}.json
+          key: tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id || '202686203' }}
       - run: |
           pip install -r requirements.txt
           pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless
@@ -33,15 +34,15 @@ jobs:
           OPS_PIPELINE_SECRET: ${{ secrets.OPS_PIPELINE_SECRET }}
           OPS_URL: ${{ vars.OPS_URL }}
           VIMEO_QUEUE_FOLDER_ID: ${{ vars.VIMEO_QUEUE_FOLDER_ID }}
-          VID: ${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}
+          VID: ${{ github.event.client_payload.vimeo_id || inputs.vimeo_id || '202686203' }}
           SET: ${{ github.event.client_payload.set_id || inputs.set_id }}
         run: |
           ARGS=(--vimeo-id "$VID" --set-id "$SET")
-          [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=(--dry-run)
+          [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ github.event_name }}" = "push" ] && ARGS+=(--dry-run)
           python pipeline/clips.py "${ARGS[@]}"
       - if: always()
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
-          path: work/tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}.json
-          key: tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}
+          path: work/tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id || '202686203' }}.json
+          key: tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id || '202686203' }}
