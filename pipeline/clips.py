@@ -162,8 +162,9 @@ def main():
         out, taken = [], []
         for i, p in enumerate(picks):
             start, end = snap(segs, to_sec(p["start"]), to_sec(p["end"]))
+            print(f"Moment {i + 1}: asked {p.get('start')}–{p.get('end')}, snapped {hms(start)}–{hms(end)}")
             if any(start < e and end > s for s, e in taken):
-                print(f"Skipped moment {i + 1}: it overlaps one already cut")
+                print(f"Skipped moment {i + 1} ({p.get('start')}–{p.get('end')} → {hms(start)}–{hms(end)}): it overlaps one already cut")
                 continue
             taken.append((start, end))
             path = render(src, segs, start, end, WORK / f"{vid}_clip{i + 1}.mp4")
