@@ -1,8 +1,9 @@
 name: Find Reel clips
-# Ops fires this when staff ask for Instagram clips from a video (event "clips").
+# Ops fires this when staff ask for Instagram clips from a video (event "clips"),
+# and again for one clip when staff correct its captions (event "recaption").
 on:
   repository_dispatch:
-    types: [clips]
+    types: [clips, recaption]
   workflow_dispatch:
     inputs:
       vimeo_id: { required: true }
@@ -12,16 +13,24 @@ jobs:
   clips:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    concurrency: { group: "clips-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}" }
+    # One run per video for "clips"; a caption fix waits only for another fix to the same clip
+    concurrency: { group: "${{ github.event.action || 'clips' }}-${{ github.event.client_payload.set_id || inputs.vimeo_id }}-${{ github.event.client_payload.index || 'all' }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
-      - uses: actions/cache/restore@v4
+      - if: github.event.action != 'recaption'
+        uses: actions/cache/restore@v4
         with:
           path: work/tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}.json
           key: tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}
+      # Whisper's model for the word-timed captions, so it isn't downloaded every run
+      - if: github.event.action != 'recaption'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small-en-v1
       - run: |
           pip install -r requirements.txt
           bash ci/opencv.sh
@@ -34,11 +43,13 @@ jobs:
           VIMEO_QUEUE_FOLDER_ID: ${{ vars.VIMEO_QUEUE_FOLDER_ID }}
           VID: ${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}
           SET: ${{ github.event.client_payload.set_id || inputs.set_id }}
+          P: ${{ toJson(github.event.client_payload) }}
         run: |
           ARGS=(--vimeo-id "$VID" --set-id "$SET")
+          [ "${{ github.event.action }}" = "recaption" ] && ARGS+=(--recaption)
           [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=(--dry-run)
           python pipeline/clips.py "${ARGS[@]}"
-      - if: always()
+      - if: always() && github.event.action != 'recaption'
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
