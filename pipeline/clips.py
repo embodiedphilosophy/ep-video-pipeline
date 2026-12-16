@@ -70,7 +70,11 @@ def snap(segs, start, end):
 
 def speaker_x(src, start, end, n=9):
     """Where the speaker sits across the frame (0–1), from the largest face in a few frames; 0.5 if none."""
-    face = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    try:
+        face = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    except Exception as e:  # noqa: BLE001 — a broken OpenCV: crop the centre rather than stop
+        print("Face detection unavailable, cropping the centre:", e)
+        return 0.5
     xs = []
     for i in range(n):
         t = start + (end - start) * (i + 0.5) / n

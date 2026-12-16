@@ -32,7 +32,8 @@ jobs:
       - run: |
           pip install -r requirements.txt
           pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless
-          pip install opencv-python-headless
+          pip install --force-reinstall --no-deps opencv-python-headless
+          python -c "import cv2; cv2.CascadeClassifier; print('OpenCV', cv2.__version__)"
       - name: Run
         env:
           VIMEO_TOKEN: ${{ secrets.VIMEO_TOKEN }}
