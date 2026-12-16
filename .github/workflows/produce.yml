@@ -20,7 +20,7 @@ jobs:
         with: { python-version: "3.12", cache: pip }
       - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       # Transcript made on Monday by the prepare job (or by an earlier run of this video)
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: work/tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}.json
           key: tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}
@@ -57,3 +57,10 @@ jobs:
           fi
           [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=(--dry-run)
           python pipeline/produce.py "${ARGS[@]}"
+      # Keep the transcript even if a later step fails, so a re-run skips transcription
+      - if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: work/tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}.json
+          key: tx-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}

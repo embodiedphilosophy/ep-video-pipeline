@@ -123,7 +123,7 @@ def vimeo_set_picture(vid, image_path):
 
 
 # ---------------------------------------------------------------- Claude
-def claude_json(system, user, max_tokens=4000):
+def claude_json(system, user, max_tokens=4000, _retry=True):
     """Claude's reply as JSON. Goes through the Ops dashboard (POST /api/youtube/claude), which holds EP's one Anthropic key, so
     this repo needs no key of its own (Dec 2026: the GitHub copy of the key had stopped working and the Monday proposals failed).
     A key set here (ANTHROPIC_API_KEY) is only a fallback if Ops can't be reached."""
@@ -141,8 +141,13 @@ def claude_json(system, user, max_tokens=4000):
                   "messages": [{"role": "user", "content": user}]})
         r.raise_for_status()
         body = r.json()
-    text = "".join(b.get("text", "") for b in body["content"])
+    text = "".join(b.get("text", "") for b in body.get("content") or [] if isinstance(b, dict))
     m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        print("Claude gave no JSON. stop_reason:", body.get("stop_reason"), "| reply starts:", text[:1500] or repr(body)[:1500])
+        if _retry:
+            return claude_json(system, user + "\n\nReply with the JSON object only.", max(max_tokens, 8000), _retry=False)
+        raise RuntimeError("Claude returned no JSON")
     return json.loads(m.group(0))
 
 
