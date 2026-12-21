@@ -95,6 +95,7 @@ Return:
 {{"theme":"2–4 words, a subject not a course title","theme_note":"one sentence on what this theme is for someone browsing",
 "concepts":["3–6 Sanskrit or philosophical terms or ideas actually spoken"],
 "teacher":"name if said, else null",
+"program":"CHITHEADS | Sādhana School | Wisdom School | Practicum | Embodied Philosophy",
 "summary":"one plain sentence",
 "moments":[{{"start":"H:MM:SS","end":"H:MM:SS","line":"the first sentence, quoted","why":"under 15 words"}}],  // up to 6, each a complete thought of 25–75 seconds
 "scores":{{"reel":0-100,"youtube":0-100,"ad":0-100}},
@@ -128,7 +129,7 @@ def main():
         body = {"vimeo_id": vid, "on_cam": facts["on_camera_percent"], "eyes": facts["eyes_to_lens_percent_of_on_camera"],
                 "pace": facts["words_per_minute"], "silence": facts["silence_share_percent"],
                 "theme": j.get("theme"), "theme_note": j.get("theme_note"), "concepts": j.get("concepts") or [],
-                "teacher": j.get("teacher"), "summary": j.get("summary"), "moments": j.get("moments") or [],
+                "teacher": j.get("teacher"), "program": j.get("program"), "summary": j.get("summary"), "moments": j.get("moments") or [],
                 "scores": j.get("scores") or {}, "parts": j.get("parts") or {}, "flags": j.get("flags") or [],
                 "cam_stretches": [[int(x), int(y)] for x, y in runs]}
         if frame is not None:
