@@ -23,6 +23,8 @@ Ops, once a replay is on Vimeo and Zoom also made a camera-only file
                                → ffmpeg cut at that point, no trailer → hidden Vimeo folder "Camera masters"
                                → Ops told where it is (POST /api/youtube/camera). Never posted anywhere.
 ```
+A session Zoom made only one file for can instead get a **speaker-tile crop** (Ops › Archive & pipeline › "Crop the speaker tile"): the same job, with `cropped` set, finds the small speaker box in the slides replay and enlarges it to 1280×720. Low resolution, so Ops offers it for YouTube only, never Reels or Ads.
+
 Needs the repo variable `VIMEO_CAMERA_FOLDER_ID` (the Vimeo folder id of "Camera masters").
 
 Analysis (new): each session is watched once, for the Library
