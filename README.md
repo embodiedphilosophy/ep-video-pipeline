@@ -36,6 +36,13 @@ Ops cron, for each replay on Vimeo with no analysis yet (two per run)
 ```
 No new secrets or variables. Both versions of a session share the audio, so this runs once, on the replay.
 
+Words for the editor (new): Ops › Videos › the editor
+```
+Ops, when an edit is started from a moment
+               words.yml     → Whisper (with the ums and ahs kept) on the moment ± 20 seconds, a time for every word
+                               → Ops (POST /api/youtube/words). Changes nothing else.
+```
+
 Why GitHub Actions and not Vercel: hour-long source files and ffmpeg encodes far exceed Vercel
 function limits; Actions runners allow up to 6 hours and are free at this volume.
 
