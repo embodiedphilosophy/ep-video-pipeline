@@ -82,13 +82,15 @@ def smallest_source_link(vid):
     return min(files, key=lambda f: f["height"])["link"]
 
 
-def vimeo_upload(path, name, description="", private=True):
-    """Upload via tus; returns new video id. Puts it in the queue folder if configured."""
+def vimeo_upload(path, name, description="", private=True, folder_id=None, view=None, download=True):
+    """Upload via tus; returns new video id. Puts it in the queue folder if configured (or folder_id, e.g. Camera masters).
+    view: Vimeo's privacy.view; by default unlisted (private=True) or public."""
+    QUEUE_FOLDER_ID = folder_id if folder_id is not None else globals()["QUEUE_FOLDER_ID"]
     size = os.path.getsize(path)
     owner = os.environ.get("VIMEO_FOLDER_OWNER", "47986380")
     name = name if len(name) <= 128 else name[:127].rstrip() + "…"   # Vimeo refuses titles over 128 characters (400)
     body = {"upload": {"approach": "tus", "size": str(size)}, "name": name, "description": description[:5000],
-            "privacy": {"view": "unlisted" if private else "anybody", "embed": "public", "download": True}}
+            "privacy": {"view": view or ("unlisted" if private else "anybody"), "embed": "public" if not view else "private", "download": download}}
     if QUEUE_FOLDER_ID:  # file straight into the team-library folder at upload time
         body["folder_uri"] = f"/users/{owner}/projects/{QUEUE_FOLDER_ID}"
     d = vimeo("POST", "/me/videos", json=body)

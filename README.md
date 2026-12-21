@@ -16,6 +16,15 @@ Re-render      produce.yml (thumb) → new thumbnail from edited headline/accent
 Push           publish.yml   → YouTube upload (private / scheduled) + thumbnail + playlist → link back in Ops
 ```
 
+Camera version (new)
+```
+Ops, once a replay is on Vimeo and Zoom also made a camera-only file
+               camera.yml    → Ops hands over fresh Zoom links + the replay's trim point (GET /api/youtube/camera)
+                               → ffmpeg cut at that point, no trailer → hidden Vimeo folder "Camera masters"
+                               → Ops told where it is (POST /api/youtube/camera). Never posted anywhere.
+```
+Needs the repo variable `VIMEO_CAMERA_FOLDER_ID` (the Vimeo folder id of "Camera masters").
+
 Why GitHub Actions and not Vercel: hour-long source files and ffmpeg encodes far exceed Vercel
 function limits; Actions runners allow up to 6 hours and are free at this volume.
 
