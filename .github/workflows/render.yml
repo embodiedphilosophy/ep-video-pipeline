@@ -1,0 +1,28 @@
+name: Make the video from the editor
+# Ops fires this (event "render", payload { id: "ed_…" }) when Send is pressed in the Videos editor. It makes the finished file from the editor's
+# instructions (cuts, captions, framing, audio, trailer, end card), puts it on Vimeo and tells Ops, which copies it to the Social library.
+on:
+  repository_dispatch:
+    types: [render]
+  workflow_dispatch:
+    inputs:
+      id: { description: "Edit id from Ops (ed_…)", required: true }
+jobs:
+  words:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency: { group: "render-${{ github.event.client_payload.id || inputs.id }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          VIMEO_TOKEN: ${{ secrets.VIMEO_TOKEN }}
+          OPS_PIPELINE_SECRET: ${{ secrets.OPS_PIPELINE_SECRET }}
+          OPS_URL: ${{ vars.OPS_URL }}
+          EP_TRAILER_VIDEO_ID: ${{ vars.EP_TRAILER_VIDEO_ID }}
+          EDIT_ID: ${{ github.event.client_payload.id || inputs.id }}
+        run: python pipeline/render.py --id "$EDIT_ID"

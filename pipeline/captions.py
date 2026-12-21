@@ -99,12 +99,37 @@ def make(src, segs, start, end):
     return lines_from_words(words)
 
 
-def ass(lines, dur, path):
-    """The .ass file: each line sits on a soft dark band from its first word until the next line; the spoken word turns Terra."""
+# The editor's choices (Ops › Videos › editor) → the font files in assets/fonts, and the colours
+EDITOR_FONTS = {"Inter Extra Bold": "Montserrat Black", "Cormorant Garamond": FONT, "Newsreader": "Playfair Display"}
+EDITOR_COLOURS = {"ochre": "E8C98F", "terra": TERRA, "ivory": IVORY}
+
+
+def editor_styles(st, W, H):
+    """The two Style lines (the band behind a line, and the words) for the editor's caption style, scaled to W×H.
+    Ops sizes run 14–36 on a 300-pixel-wide preview; 21 is the usual 128 on 1080 wide."""
+    size = round(float(st.get("size", 21)) * 6.1 * W / 1080)
+    font = EDITOR_FONTS.get(st.get("font"), FONT)
+    name = st.get("name", "bold")
+    italic = -1 if name == "quote" else 0
+    bold = 0 if name == "quiet" else -1
+    an, mv = {"top": (8, round(H * 0.12)), "middle": (5, 0), "bottom": (2, round(H * 0.22))}.get(st.get("position"), (5, 0))
+    mlr = round(W * 0.07)
+    band = ("A5432A", "20") if name == "band" else ("1A1410", "48") if name == "quiet" else None   # the box behind a line; none for Bold and Quote
+    box = f"Style: Band,{font},{size},{_bgr(IVORY, 'FF')},{_bgr(IVORY, 'FF')},{_bgr(*band) if band else _bgr('000000', 'FF')},{_bgr('000000', 'FF')},{bold},{italic},0,0,100,100,1,0,3,{round(size * 0.14)},0,{an},{mlr},{mlr},{mv},1"
+    words = f"Style: Cap,{font},{size},{_bgr(IVORY)},{_bgr(IVORY)},{_bgr('120D0A', '30')},{_bgr('000000', '80')},{bold},{italic},0,0,100,100,1,0,1,{round(size * 0.06) if not band else 0},{round(size * 0.04) if not band else 0},{an},{mlr},{mlr},{mv},1"
+    return box, words
+
+
+def ass(lines, dur, path, style=None, size=(1080, 1920)):
+    """The .ass file: each line sits on a soft dark band from its first word until the next line; the spoken word turns Terra.
+    With style (the editor's choices) the look follows them; without, it is EP's usual Reel style."""
+    W, H = size
+    hi = EDITOR_COLOURS.get((style or {}).get("colour"), TERRA)
+    lit = (style or {}).get("highlight", True)
     head = f"""[Script Info]
 ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
+PlayResX: {W}
+PlayResY: {H}
 WrapStyle: 0
 
 [V4+ Styles]
@@ -115,6 +140,9 @@ Style: Cap,{FONT},128,{_bgr(IVORY)},{_bgr(IVORY)},{_bgr('000000', 'FF')},{_bgr('
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+    if style:
+        a, b = editor_styles(style, W, H)
+        head = "\n".join(a if l.startswith("Style: Band") else b if l.startswith("Style: Cap") else l for l in head.split("\n"))
     t = lambda x: f"{int(x // 3600)}:{int(x % 3600 // 60):02d}:{max(0, x) % 60:05.2f}"
     rows = []
     for li, line in enumerate(lines):
@@ -130,7 +158,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             b = words[k + 1]["s"] if k + 1 < len(words) else hold
             if b - a < 0.02:
                 continue
-            text = " ".join(f"{{\\c{_bgr(TERRA)}}}{_clean(x['w'])}{{\\c{_bgr(IVORY)}}}" if j == k else _clean(x["w"])
+            text = " ".join(f"{{\\c{_bgr(hi)}}}{_clean(x['w'])}{{\\c{_bgr(IVORY)}}}" if (lit and j == k) else _clean(x["w"])
                             for j, x in enumerate(words))
             rows.append(f"Dialogue: 1,{t(a)},{t(b)},Cap,,0,0,0,,{text}")
     path.write_text(head + "\n".join(rows) + "\n", encoding="utf-8")

@@ -43,6 +43,16 @@ Ops, when an edit is started from a moment
                                → Ops (POST /api/youtube/words). Changes nothing else.
 ```
 
+Make the video from the editor (new): Ops › Videos › editor › Send
+```
+Ops, when Send is pressed
+               render.yml    → GET /api/youtube/render: the source, the ranges to keep, the caption lines and style, audio, trailer, end card
+                               → ffmpeg: join the kept ranges, frame 9:16 on the face (or 16:9), burn in captions, professional audio
+                                 (noise, EQ, de-ess, levelling, −14 LUFS), EP trailer (if EP_TRAILER_VIDEO_ID is set), end card
+                               → Vimeo (private) → Ops (POST /api/youtube/render), which copies it to Drive for the Social library
+```
+Repo variable `EP_TRAILER_VIDEO_ID`: the Vimeo id of the EP trailer. Without it the video is made without the trailer and Ops says so.
+
 Why GitHub Actions and not Vercel: hour-long source files and ffmpeg encodes far exceed Vercel
 function limits; Actions runners allow up to 6 hours and are free at this volume.
 
