@@ -1,0 +1,27 @@
+name: Words for the editor
+# Ops fires this (event "words", payload { id: "ed_…" }) when an edit is started in the Videos editor. It writes down the moment's words with a
+# time for each (Whisper on the stretch plus 20 seconds either side) so Ops can show the transcript and cut by text. Changes nothing else.
+on:
+  repository_dispatch:
+    types: [words]
+  workflow_dispatch:
+    inputs:
+      id: { description: "Edit id from Ops (ed_…)", required: true }
+jobs:
+  words:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency: { group: "words-${{ github.event.client_payload.id || inputs.id }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          VIMEO_TOKEN: ${{ secrets.VIMEO_TOKEN }}
+          OPS_PIPELINE_SECRET: ${{ secrets.OPS_PIPELINE_SECRET }}
+          OPS_URL: ${{ vars.OPS_URL }}
+          EDIT_ID: ${{ github.event.client_payload.id || inputs.id }}
+        run: python pipeline/words.py --id "$EDIT_ID"
