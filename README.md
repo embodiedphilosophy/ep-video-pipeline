@@ -53,6 +53,14 @@ Ops, when Send is pressed
 ```
 Repo variable `EP_TRAILER_VIDEO_ID`: the Vimeo id of the EP trailer. Without it the video is made without the trailer and Ops says so.
 
+Cover pictures (new): Ops › Videos › Cover & thumbnail
+```
+Ops, when a cover is started      stills.yml  → a frame every 10 s scored (sharp, a clear face, light on it) → the best eight times → Ops
+Ops, on "Use this cover"          cover.yml   → the chosen frame + gentle fixes (light on the face, EP's warmer grade, softer background,
+                                                a little sharpening) + one of four templates → Reel 9:16, Feed 4:5, YouTube 16:9 → Ops
+```
+The teacher's features, expression and body are never changed. Needs no new secrets or variables.
+
 Why GitHub Actions and not Vercel: hour-long source files and ffmpeg encodes far exceed Vercel
 function limits; Actions runners allow up to 6 hours and are free at this volume.
 

@@ -1,0 +1,26 @@
+name: Stills for the cover screen
+# Ops fires this when a cover is started (Videos › Cover & thumbnail). See pipeline/stills.py.
+on:
+  repository_dispatch:
+    types: [stills]
+  workflow_dispatch:
+    inputs:
+      id: { description: "Cover id from Ops (cv_…)", required: true }
+jobs:
+  words:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: { group: "stills-${{ github.event.client_payload.id || inputs.id }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          VIMEO_TOKEN: ${{ secrets.VIMEO_TOKEN }}
+          OPS_PIPELINE_SECRET: ${{ secrets.OPS_PIPELINE_SECRET }}
+          OPS_URL: ${{ vars.OPS_URL }}
+          COVER_ID: ${{ github.event.client_payload.id || inputs.id }}
+        run: python pipeline/stills.py --id "$COVER_ID"
