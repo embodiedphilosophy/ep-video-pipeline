@@ -1,0 +1,27 @@
+name: Analyze session
+# Ops fires this (event "analyze", payload { vimeo_id }) for a session that has no analysis yet. It watches the recording once
+# (transcript, where the teacher is on camera, pace, themes) and tells Ops the scores. It never posts or changes anything.
+on:
+  repository_dispatch:
+    types: [analyze]
+  workflow_dispatch:
+    inputs:
+      vimeo_id: { description: "Vimeo id of the session (from Ops)", required: true }
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency: { group: "analyze-${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          VIMEO_TOKEN: ${{ secrets.VIMEO_TOKEN }}
+          OPS_PIPELINE_SECRET: ${{ secrets.OPS_PIPELINE_SECRET }}
+          OPS_URL: ${{ vars.OPS_URL }}
+          VID: ${{ github.event.client_payload.vimeo_id || inputs.vimeo_id }}
+        run: python pipeline/analyze.py --vimeo-id "$VID"

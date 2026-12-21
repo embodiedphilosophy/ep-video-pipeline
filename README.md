@@ -25,6 +25,15 @@ Ops, once a replay is on Vimeo and Zoom also made a camera-only file
 ```
 Needs the repo variable `VIMEO_CAMERA_FOLDER_ID` (the Vimeo folder id of "Camera masters").
 
+Analysis (new): each session is watched once, for the Library
+```
+Ops cron, for each replay on Vimeo with no analysis yet (two per run)
+               analyze.yml   → transcript (Vimeo captions, else Whisper) + frames across the talk (OpenCV: on camera, eyes to the lens)
+                               → pace, silences, one Claude pass (via the Ops relay): theme, concepts, moments, flags, Reel / YouTube / Ad scores
+                               → the best teaching frame → Ops (POST /api/youtube/analysis). Changes nothing; never posts.
+```
+No new secrets or variables. Both versions of a session share the audio, so this runs once, on the replay.
+
 Why GitHub Actions and not Vercel: hour-long source files and ffmpeg encodes far exceed Vercel
 function limits; Actions runners allow up to 6 hours and are free at this volume.
 
