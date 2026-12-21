@@ -1,0 +1,28 @@
+name: Camera version
+# Ops fires this (event "camera", payload { key: "cam:<zoom uuid>" }) once a session's replay is on Vimeo and Zoom also made a camera-only file.
+# It cuts the file at the replay's trim point and puts it in the hidden Vimeo folder "Camera masters". Never posted anywhere.
+on:
+  repository_dispatch:
+    types: [camera]
+  workflow_dispatch:
+    inputs:
+      key: { description: "cam:<zoom uuid> (from Ops)", required: true }
+jobs:
+  camera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency: { group: "camera-${{ github.event.client_payload.key || inputs.key }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: sudo apt-get install -y -qq ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          VIMEO_TOKEN: ${{ secrets.VIMEO_TOKEN }}
+          OPS_PIPELINE_SECRET: ${{ secrets.OPS_PIPELINE_SECRET }}
+          OPS_URL: ${{ vars.OPS_URL }}
+          VIMEO_CAMERA_FOLDER_ID: ${{ vars.VIMEO_CAMERA_FOLDER_ID }}
+          KEY: ${{ github.event.client_payload.key || inputs.key }}
+        run: python pipeline/camera.py --key "$KEY"
