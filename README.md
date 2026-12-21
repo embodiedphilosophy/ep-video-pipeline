@@ -1,4 +1,8 @@
-# EP YouTube Pipeline
+# EP Video Pipeline
+
+The video worker for Ops (GitHub Actions). It does every job that opens, processes or produces a video file, and is
+started by `repository_dispatch` from Ops. It began as the YouTube pipeline (this repo was called `ep-youtube-pipeline`
+until Dec 2026; GitHub redirects the old name). The YouTube flow is the first thing it does:
 
 Vimeo (Studio-Produced showcase) → 5 weekly proposals → approve in Ops → AI picks the best
 continuous 15–20 min stretch → cut + EP-style thumbnail → review in Ops → **Push to YouTube**.
@@ -18,7 +22,7 @@ function limits; Actions runners allow up to 6 hours and are free at this volume
 ## One-time setup (about 30 minutes)
 
 ### 1. Create the repo
-1. On github.com → **New repository** → owner *embodiedphilosophy*, name `ep-youtube-pipeline`, Private.
+1. On github.com → **New repository** → owner *embodiedphilosophy*, name `ep-video-pipeline`, Private.
 2. On the new repo page click **uploading an existing file**, drag in everything from this folder
    (including the hidden `.github` folder — on a Mac press ⌘⇧. in Finder to show it), **Commit**.
 

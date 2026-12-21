@@ -1,8 +1,10 @@
 # Ops dashboard: "YouTube Studio" section — build brief
 
+(The worker repo is now **ep-video-pipeline**, the general video worker; it was ep-youtube-pipeline until Dec 2026.)
+
 Paste this whole file into a Claude session that has the **embodiedphilosophy/ep-ops** repo
 (ops.embodiedphilosophy.com) and ask it to build it. The worker that does the heavy video work
-lives in a separate repo, **embodiedphilosophy/ep-youtube-pipeline** (GitHub Actions). Ops only
+lives in a separate repo, **embodiedphilosophy/ep-video-pipeline** (GitHub Actions). Ops only
 stores records, shows them, and fires the worker.
 
 ## Who sees it
@@ -44,10 +46,10 @@ what ops uses now). Keep raw records editable.
 
 ## How Ops fires the worker
 Server-side only, using env `GITHUB_PIPELINE_TOKEN` (fine-grained token, repo
-`ep-youtube-pipeline`, permission *Contents: read & write*):
+`ep-video-pipeline`, permission *Contents: read & write*):
 
 ```
-POST https://api.github.com/repos/embodiedphilosophy/ep-youtube-pipeline/dispatches
+POST https://api.github.com/repos/embodiedphilosophy/ep-video-pipeline/dispatches
 Authorization: Bearer $GITHUB_PIPELINE_TOKEN
 Accept: application/vnd.github+json
 {"event_type": "produce", "client_payload": {"vimeo_id": "...", "proposal_id": "...", "teacher": "...", "series": "...", "start": null, "end": null}}
