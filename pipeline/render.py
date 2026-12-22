@@ -42,8 +42,16 @@ def body(src, spec, out):
     join = "".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vj][aj];"
     dur = sum(b - a for a, b in keep)
     if W < H:
-        cx = speaker_x(str(span), keep[0][0], keep[-1][1])
-        frame = f"crop=ih*9/16:ih:max(0\\,min(iw-ih*9/16\\,iw*{cx:.3f}-ih*9/32)):0,scale={W}:{H},setsar=1"
+        fr = spec.get("frame")
+        if fr:
+            # the window the editor chose: centre x and y (0-1) and zoom (1 = the full height of the picture)
+            z = min(2.5, max(1.0, float(fr.get("zoom") or 1)))
+            cx, cy = min(1.0, max(0.0, float(fr.get("x", 0.5)))), min(1.0, max(0.0, float(fr.get("y", 0.5))))
+            cw, ch = f"ih*9/16/{z:.3f}", f"ih/{z:.3f}"
+            frame = f"crop={cw}:{ch}:max(0\\,min(iw-{cw}\\,iw*{cx:.3f}-{cw}/2)):max(0\\,min(ih-{ch}\\,ih*{cy:.3f}-{ch}/2)),scale={W}:{H},setsar=1"
+        else:
+            cx = speaker_x(str(span), keep[0][0], keep[-1][1])
+            frame = f"crop=ih*9/16:ih:max(0\\,min(iw-ih*9/16\\,iw*{cx:.3f}-ih*9/32)):0,scale={W}:{H},setsar=1"
     else:
         frame = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1"
     lines = captions.clean_lines(spec.get("lines"))
