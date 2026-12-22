@@ -96,6 +96,13 @@ def main():
         main_mp4 = WORK / f"{a.id}_body.mp4"
         dur = body(src, spec, main_mp4)
         pieces, note = [], ""
+        if spec.get("dest") == "ad" and spec.get("ad"):
+            # the template's cards over the edited video; the ask card is the ending, so no EP trailer or end card
+            import ads
+            carded = WORK / f"{a.id}_carded.mp4"
+            ads.overlay_cards(main_mp4, spec["ad"], SIZES["ad"], spec.get("hook") or "", carded)
+            main_mp4 = carded
+            spec = {**spec, "trailer": False, "endcard": False}
         if spec.get("trailer"):
             t = WORK / f"{a.id}_trailer.mp4"
             if trailer(spec, t):
