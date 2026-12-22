@@ -61,6 +61,13 @@ Ops, on "Use this cover"          cover.yml   → the chosen frame + gentle fixe
 ```
 The teacher's features, expression and body are never changed. Needs no new secrets or variables.
 
+Ads (new): Ops › Videos › Clips for ads
+```
+Ops, on "Make the ads"             ads.yml     → for each hook × length × size: cut the camera version, crop to the size around the speaker,
+                                                burn word captions, add the cards (hook or quote, course card, one ask) → Vimeo (private) → Ops
+```
+Ops copies each finished file to the Social library as an "Ad clip". Nothing is posted and no ad is built here. Needs no new secrets or variables.
+
 Why GitHub Actions and not Vercel: hour-long source files and ffmpeg encodes far exceed Vercel
 function limits; Actions runners allow up to 6 hours and are free at this volume.
 
