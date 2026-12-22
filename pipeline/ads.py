@@ -24,8 +24,8 @@ CAPS = {"name": "bold", "font": "Cormorant Garamond", "size": 19, "highlight": T
 def beats(template, length):
     """(start, end, card) in seconds: which card is on screen when."""
     L = float(length)
-    if template == "quote":
-        return [(0, 3, "quote"), (3, 0.8 * L, None), (0.8 * L, L, "ask")]
+    if template in ("quote", "question", "intro", "last"):     # the same beats as lib/ops/adtemplates.js in Ops
+        return [(0, 3, template), (3, 0.8 * L, None), (0.8 * L, L, "ask")]
     return [(0, 3, "hook"), (3, 0.6 * L, None), (0.6 * L, 0.8 * L, "card"), (0.8 * L, L, "ask")]
 
 
@@ -63,6 +63,26 @@ def card_png(kind, W, H, spec, hook_line, out):
         text = f"“{hook_line}”" if kind == "quote" else hook_line
         y = text_block(d, sx, round(H * 0.45), text, SERIF, round(W * 0.105), inner, ink, lines=5)
         d.text((sx, y + 14), name, font=small, fill=ink)
+    elif kind in ("question", "intro", "last"):
+        d.rectangle((0, 0, W, H), fill=(TERRA if kind == "last" else GREEN if kind == "question" else IVORY) + (255,))
+        ink = INK if kind == "intro" else IVORY
+        label = {"question": "A QUESTION WORTH SITTING WITH", "intro": "MEET YOUR TEACHER", "last": "LAST CHANCE"}[kind]
+        y0 = round(H * 0.36)
+        d.text((sx, y0), label, font=small, fill=TERRA if kind == "intro" else OCHRE)
+        y = y0 + small.size * 2
+        if kind == "question":
+            y = text_block(d, sx, y, hook_line, SERIF, round(W * 0.105), inner, ink, lines=6)
+            d.text((sx, y + 14), name, font=small, fill=ink)
+        elif kind == "intro":
+            y = text_block(d, sx, y, f.get("teacher") or "", SERIF, round(W * 0.12), inner, ink, lines=3)
+            if f.get("role"):
+                d.text((sx, y + 10), f["role"].upper(), font=small, fill=ink); y += small.size * 2.4
+            y = text_block(d, sx, y + 20, f.get("proof") or "Part of a community of 100,000+", SERIF, round(W * 0.055), inner, ink, lines=3)
+        else:
+            y = text_block(d, sx, y, f.get("title", ""), SERIF, round(W * 0.105), inner, ink, lines=4)
+            offer = " · ".join(x for x in [f"Starts {f['dates'].split(' – ')[0]}" if f.get("dates") else "", f.get("price")] if x)
+            if offer:
+                d.text((sx, y + 16), offer, font=ImageFont.truetype(SERIF, round(W * 0.06)), fill=OCHRE)
     elif kind == "card":
         y0 = round(H * 0.42)
         d.rectangle((0, y0, W, bot), fill=IVORY + (245,))
