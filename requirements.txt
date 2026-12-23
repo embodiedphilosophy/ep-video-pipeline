@@ -6,3 +6,4 @@ fonttools
 rembg[cpu]>=2.0.50
 onnxruntime
 faster-whisper>=1.0
+playwright>=1.40
