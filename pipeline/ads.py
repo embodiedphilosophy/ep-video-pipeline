@@ -89,7 +89,7 @@ def card_png(kind, W, H, spec, hook_line, out):
         y = y0 + round(H * 0.04)
         d.text((sx, y), (f.get("format") or "").upper(), font=small, fill=TERRA); y += small.size * 2
         y = text_block(d, sx, y, f.get("title", ""), SERIF, round(W * 0.095), inner, INK, lines=3)
-        facts = [f"{f['sessions']} live sessions with {f.get('teacher', '')}" if f.get("sessions") else f.get("teacher", ""), f"Starts {f['dates'].split(' – ')[0]}" if f.get("dates") else "", "Every session recorded", f.get("proof", "")]
+        facts = [f"{f['sessions']} live sessions" if f.get("sessions") else "", f"Starts {f['dates'].split(' – ')[0]}" if f.get("dates") else "", f.get("proof", "")]   # never the clip's teacher joined to the programme's count; nothing Ops doesn't record
         ff = ImageFont.truetype(SERIF, max(22, round(W * 0.045)))
         for t in [x for x in facts if x]:
             y += 10
