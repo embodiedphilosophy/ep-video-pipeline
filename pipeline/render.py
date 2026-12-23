@@ -26,39 +26,45 @@ def fnum(x):
     return f"{float(x):.3f}"
 
 
-def body(src, spec, out):
-    """The moment itself: the kept ranges joined, framed, captioned and cleaned."""
-    W, H = SIZES.get(spec.get("dest"), SIZES["reel"])
+def body(src, spec, out, size=None, limit=None):
+    """The moment itself: the kept ranges joined, framed, captioned and cleaned. `size` (w, h) and `limit` (seconds, the first part only) are for the
+    versions of an ad (ads.py): another size from the same edit, a shorter one. The window the editor chose is kept at any tall or square size."""
+    W, H = size or SIZES.get(spec.get("dest"), SIZES["reel"])
     keep = [[float(a), float(b)] for a, b in spec["keep"] if float(b) - float(a) > 0.04]
     if not keep:
         raise RuntimeError("Nothing is left after the cuts")
     lo, hi = max(0.0, keep[0][0] - 1), keep[-1][1] + 1
-    span = WORK / f"{spec['id']}_span.mp4"          # just this stretch, so the heavy work is on a few minutes, not the session
-    run(["ffmpeg", "-y", "-loglevel", "error", "-ss", fnum(lo), "-i", src, "-t", fnum(hi - lo), "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
-         "-c:a", "aac", "-b:a", "192k", str(span)])
+    span = WORK / f"{spec.get('span_id') or spec['id']}_span.mp4"          # just this stretch, so the heavy work is on a few minutes, not the session
+    if not (spec.get("span_id") and span.exists()):                        # the versions of one ad share the stretch
+        run(["ffmpeg", "-y", "-loglevel", "error", "-ss", fnum(lo), "-i", src, "-t", fnum(hi - lo), "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+             "-c:a", "aac", "-b:a", "192k", str(span)])
     keep = [[a - lo, b - lo] for a, b in keep]
     n = len(keep)
     parts = "".join(f"[0:v]trim=start={fnum(a)}:end={fnum(b)},setpts=PTS-STARTPTS[v{i}];[0:a]atrim=start={fnum(a)}:end={fnum(b)},asetpts=PTS-STARTPTS[a{i}];" for i, (a, b) in enumerate(keep))
     join = "".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vj][aj];"
     dur = sum(b - a for a, b in keep)
-    if W < H:
+    if limit and float(limit) < dur:
+        dur = float(limit)
+    ar = W / H
+    if W <= H:
         fr = spec.get("frame")
         if fr:
-            # the window the editor chose: centre x and y (0-1) and zoom (1 = the full height of the picture)
+            # the window the editor chose: centre x and y (0-1) and zoom (1 = the full height of the picture); the width follows the size (9:16, 4:5, 1:1)
             z = min(2.5, max(1.0, float(fr.get("zoom") or 1)))
             cx, cy = min(1.0, max(0.0, float(fr.get("x", 0.5)))), min(1.0, max(0.0, float(fr.get("y", 0.5))))
-            cw, ch = f"ih*9/16/{z:.3f}", f"ih/{z:.3f}"
+            cw, ch = f"ih*{ar:.4f}/{z:.3f}", f"ih/{z:.3f}"
             frame = f"crop={cw}:{ch}:max(0\\,min(iw-{cw}\\,iw*{cx:.3f}-{cw}/2)):max(0\\,min(ih-{ch}\\,ih*{cy:.3f}-{ch}/2)),scale={W}:{H},setsar=1"
         else:
             cx = speaker_x(str(span), keep[0][0], keep[-1][1])
-            frame = f"crop=ih*9/16:ih:max(0\\,min(iw-ih*9/16\\,iw*{cx:.3f}-ih*9/32)):0,scale={W}:{H},setsar=1"
+            frame = f"crop=ih*{ar:.4f}:ih:max(0\\,min(iw-ih*{ar:.4f}\\,iw*{cx:.3f}-ih*{ar / 2:.4f})):0,scale={W}:{H},setsar=1"
     else:
         frame = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1"
     lines = captions.clean_lines(spec.get("lines"))
     sub = captions.ass(lines, dur, WORK / f"{spec['id']}.ass", spec.get("style"), (W, H)) if lines else None
     vf = frame + (f",subtitles={sub}:fontsdir={FONTS}" if sub else "") + f",fade=t=in:st=0:d=0.3,fade=t=out:st={dur - 0.5:.2f}:d=0.5"
     af = (PRO + "," if (spec.get("audio") or {}).get("pro", True) else "") + f"afade=t=in:st=0:d=0.2,afade=t=out:st={dur - 0.5:.2f}:d=0.5,{LOUD}"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(span), "-filter_complex", f"{parts}{join}[vj]{vf}[v];[aj]{af}[a]", "-map", "[v]", "-map", "[a]", *ENC, str(out)])
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(span), "-filter_complex", f"{parts}{join}[vj]{vf}[v];[aj]{af}[a]", "-map", "[v]", "-map", "[a]"]
+    run(cmd + (["-t", fnum(dur)] if limit else []) + [*ENC, str(out)])
     return dur
 
 
@@ -96,11 +102,11 @@ def main():
         main_mp4 = WORK / f"{a.id}_body.mp4"
         dur = body(src, spec, main_mp4)
         pieces, note = [], ""
-        if spec.get("dest") == "ad" and (spec.get("cards") or spec.get("ad")):
-            # the template's cards over the edited video; the ask card is the ending, so no EP trailer or end card
-            import ads
+        if spec.get("dest") == "ad" and spec.get("cards"):
+            # the cards Ops sent (its blocks, as pages) over the edited video; the ask card is the ending, so no EP trailer or end card
+            import cards
             carded = WORK / f"{a.id}_carded.mp4"
-            ads.overlay_cards(main_mp4, spec.get("ad") or {}, SIZES["ad"], spec.get("hook") or "", carded, spec.get("cards"))
+            cards.overlay_cards(main_mp4, SIZES["ad"], carded, spec.get("cards"))
             main_mp4 = carded
             spec = {**spec, "trailer": False, "endcard": False}
         if spec.get("trailer"):
