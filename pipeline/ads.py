@@ -105,13 +105,19 @@ def card_png(kind, W, H, spec, hook_line, out):
     return out
 
 
-def overlay_cards(src, ad, size, hook_line, out):
-    """An ad made in the Ops editor: the edited video (src) with the template's cards laid over it, same cards and beats as the Clips for ads screen."""
+def overlay_cards(src, ad, size, hook_line, out, cards=None):
+    """An ad made in the Ops editor: the edited video (src) with cards laid over it. With `cards` (the pages Ops sends: cards.py) they are photographed from
+    those pages, so they match the editor's preview. Without them (an older Ops) the template's cards are drawn here, as before."""
     W, H = size
     L = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)]).decode().strip() or 0)
-    plan = [(a, b, k) for a, b, k in beats(ad["template"], L) if k]
-    spec = {"fields": ad.get("fields") or {}, "template": ad["template"]}
-    pngs = [card_png(k, W, H, spec, hook_line, WORK / f"{out.stem}_{k}.png") for _, _, k in plan]
+    if cards:
+        import cards as card_pages
+        made = card_pages.render_cards(cards, size, out.stem)
+        plan, pngs = [(a, min(b, L), None) for a, b, _ in made], [p for _, _, p in made]
+    else:
+        plan = [(a, b, k) for a, b, k in beats(ad["template"], L) if k]
+        spec = {"fields": ad.get("fields") or {}, "template": ad["template"]}
+        pngs = [card_png(k, W, H, spec, hook_line, WORK / f"{out.stem}_{k}.png") for _, _, k in plan]
     chain = "[0:v]null[v0]"
     for i, (a, b, _) in enumerate(plan):
         chain += f";[v{i}][{i + 1}:v]overlay=0:0:enable='between(t,{a:.2f},{b:.2f})'[v{i + 1}]"
